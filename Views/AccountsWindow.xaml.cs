@@ -1405,7 +1405,7 @@ namespace SAM.Views
             SetWindowTitle("Working");
             LoginWindowState state = LoginWindowState.None;
 
-            while (state != LoginWindowState.Success && state != LoginWindowState.Code)
+            while (state != LoginWindowState.Success && state != LoginWindowState.Code && state != LoginWindowState.CodeOption)
             {
                 if (steamProcess.HasExited || state == LoginWindowState.Error)
                 {
@@ -1426,6 +1426,14 @@ namespace SAM.Views
                 {
                     string password = StringCipher.Decrypt(account.Password, eKey);
                     state = WindowUtils.TryCredentialsEntry(steamLoginWindow, account.Name, password, settings.User.RememberPassword);
+                }
+
+                if (state == LoginWindowState.CodeOption)
+                {
+                    // Handle "Enter a code instead" option
+                    state = WindowUtils.HandleCodeOption(steamLoginWindow);
+                    // Continue the loop to check if we're now in Code state
+                    continue;
                 }
             }
 
@@ -1507,6 +1515,14 @@ namespace SAM.Views
                 Thread.Sleep(100);
 
                 state = WindowUtils.GetLoginWindowState(steamLoginWindow);
+
+                if (state == LoginWindowState.CodeOption)
+                {
+                    // Handle "Enter a code instead" option
+                    state = WindowUtils.HandleCodeOption(steamLoginWindow);
+                    // Continue the loop to check if we're now in Code state
+                    continue;
+                }
 
                 if (state == LoginWindowState.Code)
                 {
@@ -2505,8 +2521,6 @@ namespace SAM.Views
             }
         }
 
-        #endregion
-
         private void AccountsDataGrid_ColumnReordered(object sender, DataGridColumnEventArgs e)
         {
             foreach (DataGridColumn column in AccountsDataGrid.Columns)
@@ -2682,5 +2696,7 @@ namespace SAM.Views
                 await this.ShowMessageAsync(title, message);
             });
         }
+
+        #endregion
     }
 }

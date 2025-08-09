@@ -285,6 +285,18 @@ namespace SAM.Core
                     {
                         return LoginWindowState.Error;
                     }
+                    else if (inputs.Count == 0 && buttons.Count == 0 && groups.Count == 0 && images.Count == 3 && texts.Count == 7)
+                    {
+                        // Check if "Enter a code instead" text is present
+                        foreach (var text in texts)
+                        {
+                            string content = text.Name;
+                            if (content.Contains("Enter a code instead") || content.Contains("_2YsaRupK3XuabHMh9_BfZP"))
+                            {
+                                return LoginWindowState.CodeOption;
+                            }
+                        }
+                    }
                     else if (inputs.Count == 0 && images.Count >= 2 && buttons.Count > 0 && texts.Count == 0)
                     {
                         return LoginWindowState.Selection;
@@ -583,6 +595,91 @@ namespace SAM.Core
             thread.Start();
             thread.Join();
             return data;
+        }
+
+        public static LoginWindowState HandleCodeOption(WindowHandle loginWindow)
+        {
+            using (var automation = new UIA3Automation())
+            {
+                try
+                {
+                    AutomationElement window = automation.FromHandle(loginWindow.RawPtr);
+
+                    if (window == null)
+                    {
+                        return LoginWindowState.Invalid;
+                    }
+
+                    window.Focus();
+
+                    AutomationElement document = window.FindFirstDescendant(e => e.ByControlType(ControlType.Document));
+                    AutomationElement[] texts = document.FindAllChildren(e => e.ByControlType(ControlType.Text));
+
+                    // Find and click the "Enter a code instead" text element
+                    foreach (var text in texts)
+                    {
+                        string content = text.Name;
+                        if (content.Contains("Enter a code instead"))
+                        {
+                            // Try to click the text element directly
+                            try
+                            {
+                                text.Focus();
+                                text.Click();
+                                Thread.Sleep(500); // Wait for transition
+                                return LoginWindowState.Code;
+                            }
+                            catch
+                            {
+                                // If direct click fails, try using coordinates
+                                var rect = text.Properties.BoundingRectangle;
+                                if (rect.IsSupported && rect.Value.X > 0)
+                                {
+                                    double centerX = rect.Value.X + rect.Value.Width / 2;
+                                    double centerY = rect.Value.Y + rect.Value.Height / 2;
+                                    Mouse.Click(new System.Drawing.Point((int)centerX, (int)centerY));
+                                    Thread.Sleep(500);
+                                    return LoginWindowState.Code;
+                                }
+                            }
+                        }
+                    }
+
+                    // Alternative: try to find clickable elements in the area where "Enter a code instead" appears
+                    AutomationElement[] allElements = document.FindAllDescendants();
+                    foreach (var element in allElements)
+                    {
+                        if (element.Name.Contains("Enter a code instead"))
+                        {
+                            try
+                            {
+                                element.Focus();
+                                element.Click();
+                                Thread.Sleep(500);
+                                return LoginWindowState.Code;
+                            }
+                            catch
+                            {
+                                var rect = element.Properties.BoundingRectangle;
+                                if (rect.IsSupported && rect.Value.X > 0)
+                                {
+                                    double centerX = rect.Value.X + rect.Value.Width / 2;
+                                    double centerY = rect.Value.Y + rect.Value.Height / 2;
+                                    Mouse.Click(new System.Drawing.Point((int)centerX, (int)centerY));
+                                    Thread.Sleep(500);
+                                    return LoginWindowState.Code;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine("HandleCodeOption error: " + e.Message);
+                }
+            }
+
+            return LoginWindowState.CodeOption; // Return same state if click failed
         }
     }
 }
