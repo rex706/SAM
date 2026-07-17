@@ -1334,6 +1334,9 @@ namespace SAM.Views
 
             string startParams = parametersBuilder.ToString();
 
+            // Enable Steam's CEF remote debugging before launch so we can drive the login page over CDP.
+            SteamLoginCdp.EnsureRemoteDebugging(settings.User.SteamPath);
+
             // Start Steam process with the selected path.
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
@@ -1355,7 +1358,47 @@ namespace SAM.Views
                 return;
             }
 
-            EnterCredentials(steamProcess, account, 0);
+            LoginViaCdp(account, tryCount);
+        }
+
+        private void LoginViaCdp(Account account, int tryCount)
+        {
+            string password = StringCipher.Decrypt(account.Password, eKey);
+            string secret = StringCipher.Decrypt(account.SharedSecret, eKey);
+
+            SetWindowTitle("Working");
+
+            CdpLoginResult result = SteamLoginCdp.Login(account.Name, password, secret);
+
+            switch (result)
+            {
+                case CdpLoginResult.Success:
+                    PostLogin();
+                    break;
+
+                case CdpLoginResult.NeedCode:
+                    MessageBox.Show("This account requires a Steam Guard code, but no shared secret is set for it.\n" +
+                        "Add the account's shared secret, or enter the code manually in Steam.",
+                        "Steam Guard", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    break;
+
+                case CdpLoginResult.NoDebugPort:
+                    MessageBox.Show("Could not connect to Steam's sign-in page (CEF remote debugging).\n\n" +
+                        "Steam may need to be fully closed and reopened once so it picks up the debugging flag.",
+                        "Login", MessageBoxButton.OK, MessageBoxImage.Error);
+                    break;
+
+                default:
+                    if (tryCount + 1 < maxRetry)
+                    {
+                        Login(account, tryCount + 1);
+                    }
+                    else
+                    {
+                        MessageBox.Show("Login Failed! Please try again.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                    break;
+            }
         }
 
         private void EnterCredentials(Process steamProcess, Account account, int tryCount)
