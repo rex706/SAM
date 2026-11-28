@@ -23,26 +23,49 @@ namespace SAM.Core
     {
         private const int API_KEY_LENGTH = 32;
 
+        private const string DATA_FILE = "info.dat";
+        private const string DATA_FILE_TEMP = DATA_FILE + ".tmp";
+
+        // Write to a temp file first so a crash or shutdown mid-write cannot leave a truncated info.dat.
+        private static void ReplaceDataFile()
+        {
+            if (File.Exists(DATA_FILE))
+            {
+                File.Replace(DATA_FILE_TEMP, DATA_FILE, null);
+            }
+            else
+            {
+                File.Move(DATA_FILE_TEMP, DATA_FILE);
+            }
+        }
+
         public static void Serialize(List<Account> accounts)
         {
             var serializer = new XmlSerializer(accounts.GetType());
-            var sw = new StreamWriter("info.dat");
-            serializer.Serialize(sw, accounts);
-            sw.Close();
+
+            using (var sw = new StreamWriter(DATA_FILE_TEMP))
+            {
+                serializer.Serialize(sw, accounts);
+            }
+
+            ReplaceDataFile();
         }
 
         public static void PasswordSerialize(List<Account> accounts, string password)
         {
             var serializer = new XmlSerializer(accounts.GetType());
-            MemoryStream memStream = new MemoryStream();
-            serializer.Serialize(memStream, accounts);
 
-            string serializedAccounts = Encoding.UTF8.GetString(memStream.ToArray());
+            string serializedAccounts;
+            using (var memStream = new MemoryStream())
+            {
+                serializer.Serialize(memStream, accounts);
+                serializedAccounts = Encoding.UTF8.GetString(memStream.ToArray());
+            }
+
             string encryptedAccounts = StringCipher.Encrypt(serializedAccounts, password);
 
-            File.WriteAllText("info.dat", encryptedAccounts);
-
-            memStream.Close();
+            File.WriteAllText(DATA_FILE_TEMP, encryptedAccounts);
+            ReplaceDataFile();
         }
 
         public static List<Account> Deserialize(string file)
