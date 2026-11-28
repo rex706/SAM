@@ -16,6 +16,9 @@ namespace SAM.Core
         // This constant determines the number of iterations for the password bytes generation function.
         private const int DerivationIterations = 1000;
 
+        // A wrong key makes every stored value fail, so only tell the user once per run.
+        private static bool decryptErrorShown = false;
+
         public static string Encrypt(string plainText, string passPhrase)
         {
             try
@@ -103,6 +106,22 @@ namespace SAM.Core
                             }
                         }
                     }
+                }
+            }
+            catch (CryptographicException)
+            {
+                if (!decryptErrorShown)
+                {
+                    decryptErrorShown = true;
+
+                    MessageBox.Show(
+                        "SAM could not decrypt your saved account data.\n\n" +
+                        "This usually means the data was saved by a SAM build that uses a different " +
+                        "encryption key (for example an official release versus a build from source), " +
+                        "or the info.dat file is damaged.\n\n" +
+                        "Use the same build that created the file, restore info.dat.bak, " +
+                        "or re-enter the affected passwords and shared secrets.",
+                        "Decryption failed", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             catch (Exception e) 
