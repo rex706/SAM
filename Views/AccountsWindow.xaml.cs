@@ -293,8 +293,8 @@ namespace SAM.Views
             // Load and validate saved window location.
             if (settings.File.KeyExists(SAMSettings.WINDOW_LEFT, SAMSettings.SECTION_LOCATION) && settings.File.KeyExists(SAMSettings.WINDOW_TOP, SAMSettings.SECTION_LOCATION))
             {
-                Left = Double.Parse(settings.File.Read(SAMSettings.WINDOW_LEFT, SAMSettings.SECTION_LOCATION));
-                Top = Double.Parse(settings.File.Read(SAMSettings.WINDOW_TOP, SAMSettings.SECTION_LOCATION));
+                Left = SAMSettings.ParseDouble(settings.File.Read(SAMSettings.WINDOW_LEFT, SAMSettings.SECTION_LOCATION), Left);
+                Top = SAMSettings.ParseDouble(settings.File.Read(SAMSettings.WINDOW_TOP, SAMSettings.SECTION_LOCATION), Top);
                 SetWindowSettingsIntoScreenArea();
             }
             else
@@ -2180,8 +2180,8 @@ namespace SAM.Views
         {
             if (!isLoadingSettings && settings.File != null && IsInBounds())
             {
-                settings.File.Write(SAMSettings.WINDOW_LEFT, Left.ToString(), SAMSettings.SECTION_LOCATION);
-                settings.File.Write(SAMSettings.WINDOW_TOP, Top.ToString(), SAMSettings.SECTION_LOCATION);
+                settings.File.Write(SAMSettings.WINDOW_LEFT, SAMSettings.FormatDouble(Left), SAMSettings.SECTION_LOCATION);
+                settings.File.Write(SAMSettings.WINDOW_TOP, SAMSettings.FormatDouble(Top), SAMSettings.SECTION_LOCATION);
             }
         }
 
@@ -2192,8 +2192,8 @@ namespace SAM.Views
                 settings.User.ListViewHeight = Height;
                 settings.User.ListViewWidth = Width;
 
-                settings.File.Write(SAMSettings.LIST_VIEW_HEIGHT, Height.ToString(), SAMSettings.SECTION_LOCATION);
-                settings.File.Write(SAMSettings.LIST_VIEW_WIDTH, Width.ToString(), SAMSettings.SECTION_LOCATION);
+                settings.File.Write(SAMSettings.LIST_VIEW_HEIGHT, SAMSettings.FormatDouble(Height), SAMSettings.SECTION_LOCATION);
+                settings.File.Write(SAMSettings.LIST_VIEW_WIDTH, SAMSettings.FormatDouble(Width), SAMSettings.SECTION_LOCATION);
             }
         }
 
