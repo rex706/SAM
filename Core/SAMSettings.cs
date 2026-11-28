@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -327,7 +328,7 @@ namespace SAM.Core
                                     User.KeyValuePairs[entry.Key] = Convert.ToInt32(File.Read(entry.Key, entry.Value));
                                     break;
                                 case TypeCode.Double:
-                                    User.KeyValuePairs[entry.Key] = Convert.ToDouble(File.Read(entry.Key, entry.Value));
+                                    User.KeyValuePairs[entry.Key] = ParseDouble(File.Read(entry.Key, entry.Value), (double)User.KeyValuePairs[entry.Key]);
                                     break;
 
                                 default:
@@ -371,6 +372,25 @@ namespace SAM.Core
             User.LoginSelectedAccount = true;
             User.LoginRecentAccount = false;
             User.SelectedAccountIndex = index;
+        }
+
+        // Window geometry is stored as text, so write it culture-independently and accept
+        // either separator on read. A value saved under another regional format (e.g. "750,4")
+        // used to throw a FormatException at startup.
+        public static string FormatDouble(double value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static double ParseDouble(string text, double fallback)
+        {
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
+                double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
+            {
+                return value;
+            }
+
+            return fallback;
         }
 
         public void UpdateRecentAccountIndex(int index)
