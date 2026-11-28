@@ -70,6 +70,7 @@ namespace SAM.Views
         private static System.Timers.Timer autoReloadApiTimer;
 
         private static readonly int maxRetry = 3;
+        private static readonly TimeSpan LoginLoadingTimeout = TimeSpan.FromSeconds(30);
 
         // Resize animation variables
         private static readonly System.Windows.Forms.Timer _Timer = new System.Windows.Forms.Timer();
@@ -1412,6 +1413,13 @@ namespace SAM.Views
                     return;
                 }
 
+                // Login window is gone and the main client is up, so there is nothing left to enter.
+                if (WindowUtils.GetMainSteamClientWindow(steamProcess).IsValid)
+                {
+                    PostLogin();
+                    return;
+                }
+
                 Thread.Sleep(100);
 
                 state = WindowUtils.GetLoginWindowState(steamLoginWindow);
@@ -1438,15 +1446,30 @@ namespace SAM.Views
             else
             {
                 Thread.Sleep(settings.User.SleepTime);
-                state = LoginWindowState.Loading;
+                WaitForLoginToFinish(steamProcess, steamLoginWindow);
+                PostLogin();
+            }
+        }
 
-                while (state == LoginWindowState.Loading)
+        // The login window can stay open in a "loading" state after Steam has already
+        // signed in, so stop waiting once the main client appears, Steam exits, or we time out.
+        private static void WaitForLoginToFinish(Process steamProcess, WindowHandle steamLoginWindow)
+        {
+            Stopwatch timer = Stopwatch.StartNew();
+
+            while (timer.Elapsed < LoginLoadingTimeout)
+            {
+                if (steamProcess.HasExited || WindowUtils.GetMainSteamClientWindow(steamProcess).IsValid)
                 {
-                    Thread.Sleep(100);
-                    state = WindowUtils.GetLoginWindowState(steamLoginWindow);
+                    return;
                 }
 
-                PostLogin();
+                if (WindowUtils.GetLoginWindowState(steamLoginWindow) != LoginWindowState.Loading)
+                {
+                    return;
+                }
+
+                Thread.Sleep(100);
             }
         }
 
@@ -1515,13 +1538,7 @@ namespace SAM.Views
             }
 
             Thread.Sleep(settings.User.SleepTime);
-            state = LoginWindowState.Loading;
-
-            while (state == LoginWindowState.Loading)
-            {
-                Thread.Sleep(100);
-                state = WindowUtils.GetLoginWindowState(steamLoginWindow);
-            }
+            WaitForLoginToFinish(steamProcess, steamLoginWindow);
 
             steamLoginWindow = WindowUtils.GetSteamLoginWindow(steamProcess);
 
