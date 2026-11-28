@@ -34,6 +34,20 @@ namespace SAM.Core
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, IntPtr lParam);
 
+        [DllImport("user32.dll")]
+        static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool EnumChildWindows(IntPtr hWndParent, EnumThreadDelegate lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
         delegate bool EnumThreadDelegate(IntPtr hWnd, IntPtr lParam);
 
         [DllImport("user32.dll")]
@@ -43,6 +57,7 @@ namespace SAM.Core
 
         public const int WM_GETTEXT = 0xD;
         public const int WM_GETTEXTLENGTH = 0xE;
+        public const uint WM_CHAR = 0x102;
 
         private static bool loginAllCancelled = false;
 
@@ -226,8 +241,6 @@ namespace SAM.Core
                         return LoginWindowState.Invalid;
                     }
 
-                    window.Focus();
-
                     AutomationElement document = window.FindFirstDescendant(e => e.ByControlType(ControlType.Document));
                     AutomationElement[] children = document.FindAllChildren();
 
@@ -315,8 +328,6 @@ namespace SAM.Core
                 {
                     AutomationElement window = automation.FromHandle(loginWindow.RawPtr);
 
-                    window.Focus();
-
                     AutomationElement document = window.FindFirstDescendant(e => e.ByControlType(ControlType.Document));
                     AutomationElement[] groups = document.FindAllChildren(e => e.ByControlType(ControlType.Group));
 
@@ -341,8 +352,6 @@ namespace SAM.Core
                 try
                 {
                     AutomationElement window = automation.FromHandle(loginWindow.RawPtr);
-
-                    window.Focus();
 
                     AutomationElement document = window.FindFirstDescendant(e => e.ByControlType(ControlType.Document));
                     AutomationElement[] children = document.FindAllChildren();
@@ -384,12 +393,10 @@ namespace SAM.Core
 
                         if (remember != isChecked)
                         {
-                            checkBoxButton.Focus();
                             checkBoxButton.WaitUntilEnabled();
                             checkBoxButton.Invoke();
                         }
 
-                        signInButton.Focus();
                         signInButton.WaitUntilEnabled();
                         signInButton.Invoke();
 
@@ -413,8 +420,6 @@ namespace SAM.Core
                 {
                     AutomationElement window = automation.FromHandle(loginWindow.RawPtr);
 
-                    window.Focus();
-
                     AutomationElement document = window.FindFirstDescendant(e => e.ByControlType(ControlType.Document));
                     AutomationElement[] buttons = document.FindAllChildren(e => e.ByControlType(ControlType.Button));
 
@@ -425,8 +430,11 @@ namespace SAM.Core
                         for (int i = 0; i < buttons.Length; i++)
                         {
                             buttons[i].AsButton().Invoke();
-                            Keyboard.Type(code[i]);
-                            WaitForChildEdit(buttons[i]);
+
+                            if (!TypeCharacter(loginWindow, buttons[i], code[i]))
+                            {
+                                return LoginWindowState.Code;
+                            }
                         }
                     }
                     catch (Exception em)
@@ -444,6 +452,56 @@ namespace SAM.Core
             }
 
             return LoginWindowState.Invalid;
+        }
+
+        // Posts the character straight to the login window so the user's focus is left alone.
+        // Only if Steam ignores it do we fall back to real keyboard input, and then only while
+        // the login window is in the foreground so keystrokes never land in another app.
+        private static bool TypeCharacter(WindowHandle loginWindow, AutomationElement digitBox, char c)
+        {
+            IntPtr target = FindChildWindowByClass(loginWindow.RawPtr, "Chrome_RenderWidgetHostHWND");
+
+            if (target != IntPtr.Zero)
+            {
+                PostMessage(target, WM_CHAR, (IntPtr)c, IntPtr.Zero);
+
+                if (WaitForChildEdit(digitBox) != null)
+                {
+                    return true;
+                }
+            }
+
+            SetForegroundWindow(loginWindow.RawPtr);
+
+            if (GetForegroundWindow() != loginWindow.RawPtr)
+            {
+                return false;
+            }
+
+            Keyboard.Type(c);
+            return WaitForChildEdit(digitBox) != null;
+        }
+
+        private static IntPtr FindChildWindowByClass(IntPtr parent, string className)
+        {
+            IntPtr found = IntPtr.Zero;
+            var buffer = new StringBuilder(256);
+
+            EnumChildWindows(parent, (hWnd, lParam) =>
+            {
+                buffer.Clear();
+                GetClassName(hWnd, buffer, buffer.Capacity);
+
+                if (buffer.ToString() == className)
+                {
+                    found = hWnd;
+                    return false;
+                }
+
+                return true;
+            }, IntPtr.Zero);
+
+            return found;
         }
 
         public static AutomationElement WaitForChildEdit(AutomationElement parent, int timeoutMs = 500, int intervalMs = 10)
