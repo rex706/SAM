@@ -1454,11 +1454,38 @@ namespace SAM.Views
         {
             string sharedSecret = StringCipher.Decrypt(account.SharedSecret, eKey);
             string key = WindowUtils.Generate2FACode(sharedSecret);
-            Clipboard.SetText(key);
+            SetClipboardText(key);
             Task.Run(() => {
                 SystemSounds.Beep.Play();
                 return Task.CompletedTask;
             });
+        }
+
+        // Clipboard access throws a transient ExternalException when another process
+        // holds the clipboard open. Copy2FA set the clipboard without a guard, so that
+        // momentary lock crashed the whole app. Retry a few times and never throw.
+        private void SetClipboardText(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(e.Message);
+                    Thread.Sleep(50);
+                }
+            }
+
+            ShowErrorMessage("Could not access the clipboard. Please try again.");
         }
 
         private void EnterReact2FA(Process steamProcess, Account account, int tryCount)
@@ -1973,51 +2000,22 @@ namespace SAM.Views
 
         private void CopyUsernameToClipboard(Account account)
         {
-            try
-            {
-                Clipboard.SetText(account.Name);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.Message);
-            }
+            SetClipboardText(account.Name);
         }
 
         private void CopyPasswordToClipboard(Account account)
         {
-            try
-            {
-                string password = StringCipher.Decrypt(account.Password, eKey);
-                Clipboard.SetText(password);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.Message);
-            }
+            SetClipboardText(StringCipher.Decrypt(account.Password, eKey));
         }
 
         private void CopySteamIdToClipboard(Account account)
         {
-            try
-            {
-                Clipboard.SetText(account.SteamId);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.Message);
-            }
+            SetClipboardText(account.SteamId);
         }
 
         private void CopyProfileUrlToClipboard(Account account)
         {
-            try
-            {
-                Clipboard.SetText(account.ProfUrl);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.Message);
-            }
+            SetClipboardText(account.ProfUrl);
         }
 
         private void LoginAllMissingItem_Click(object sender, RoutedEventArgs e)
